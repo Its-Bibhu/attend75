@@ -42,6 +42,13 @@ rules_version = '2';
 //   - note: string (optional, 0..300 chars)
 //   - updatedAt: timestamp (required on create and update)
 //
+// Subcollection: users/{userId}/timetable/{dayId}
+// Document ID: '0'..'6' (matches ^[0-6]$, 0=Sunday .. 6=Saturday)
+// Fields:
+//   - day: int (required, immutable on update, 0..6, must equal int(dayId))
+//   - subjectIds: list (required, size <= 40, subject ID strings scheduled on that day)
+//   - updatedAt: timestamp (required on create and update)
+//
 // Note: Regex date validation verifies format (YYYY-MM-DD) only,
 // not calendar logic (e.g., it cannot reject '2025-02-31').
 //
@@ -119,6 +126,11 @@ service cloud.firestore {
         (data[field] is string &&
          data[field].size() >= minLen &&
          data[field].size() <= maxLen);
+    }
+
+    // Validate timetable dayId string ('0'..'6' for Sunday..Saturday)
+    function isValidDayId(dayId) {
+      return dayId is string && dayId.matches("^[0-6]$");
     }
 
     // ===============================================================
@@ -207,6 +219,20 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // Validate weekly timetable day document
+    function isValidTimetableDay(data, dayId) {
+      return isValidDayId(dayId) &&
+        hasOnlyAllowedFields(['day', 'subjectIds', 'updatedAt']) &&
+        hasRequiredFields(['day', 'subjectIds', 'updatedAt']) &&
+        data.day is int &&
+        data.day >= 0 &&
+        data.day <= 6 &&
+        data.day == int(dayId) &&
+        data.subjectIds is list &&
+        data.subjectIds.size() <= 40 &&
+        data.updatedAt is timestamp;
+    }
+
     // ===============================================================
     // Collection Rules (Strict Owner-Only Isolation)
     // ===============================================================
@@ -250,6 +276,21 @@ service cloud.firestore {
 
         allow update: if isOwner(userId) &&
           isValidRecord(request.resource.data);
+
+        allow delete: if isOwner(userId);
+      }
+
+      // User's weekly timetable (0=Sunday .. 6=Saturday)
+      match /timetable/{dayId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidTimetableDay(request.resource.data, dayId);
+
+        allow update: if isOwner(userId) &&
+          isValidTimetableDay(request.resource.data, dayId) &&
+          areImmutableFieldsUnchanged(['day']) &&
+          request.resource.data.day == resource.data.day;
 
         allow delete: if isOwner(userId);
       }
