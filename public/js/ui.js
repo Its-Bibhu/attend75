@@ -62,17 +62,37 @@ export function formatPct(pct, decimals = 1) {
 }
 
 /**
- * Displays a transient toast message.
+ * Displays a transient toast message with an optional interactive action (e.g. Undo).
  */
-export function showToast(message, type = 'info') {
+export function showToast(message, type = 'info', action = null) {
   const el = document.getElementById('toast');
   if (!el) return;
-  el.textContent = message;
+  el.innerHTML = '';
+
+  const span = document.createElement('span');
+  span.className = 'toast-msg';
+  span.textContent = message;
+  el.appendChild(span);
+
+  if (action && action.label && typeof action.onClick === 'function') {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-action';
+    btn.textContent = action.label;
+    btn.addEventListener('click', async () => {
+      clearTimeout(toastTimer);
+      el.classList.add('hidden');
+      await action.onClick();
+    });
+    el.appendChild(btn);
+  }
+
   el.className = `toast ${type}`;
   clearTimeout(toastTimer);
+  const duration = action?.duration || (action ? 6500 : 2600);
   toastTimer = setTimeout(() => {
     el.classList.add('hidden');
-  }, 2600);
+  }, duration);
 }
 
 /**
@@ -189,6 +209,7 @@ export function exportBackupJSON(state) {
     mode: state.mode,
     profile: state.user,
     subjects: state.subjects,
+    timetable: state.timetable || {},
     records: state.records,
   };
   downloadTextFile(
