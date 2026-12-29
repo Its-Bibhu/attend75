@@ -31,12 +31,15 @@ import {
   updateSubject,
 } from './store.js';
 import {
+  APP_THEMES,
   SUBJECT_COLORS,
   applyTheme,
   esc,
   exportBackupJSON,
   exportRecordsCSV,
   formatPct,
+  getBaseTheme,
+  getSavedTheme,
   showToast,
   updateProgressRing,
 } from './ui.js';
@@ -162,7 +165,7 @@ function renderShell(state) {
   $('user-name-desktop').textContent = name;
   $('user-email-desktop').textContent = email;
 
-  applyTheme(state.user.theme || 'system');
+  applyTheme(getSavedTheme(state.user.theme || 'system'));
 }
 
 function renderOverallHero(state) {
@@ -265,11 +268,14 @@ function renderTodayView(state) {
     .map((sub) => {
       const rec = getRecord(ui.selectedDate, sub.id);
       const sum = summarizeSubject(sub, state.records);
-      const pActive = rec && rec.presentCount > 0 && rec.absentCount === 0;
-      const aActive = rec && rec.absentCount > 0 && rec.presentCount === 0;
-      const cActive = rec && rec.cancelledCount > 0 && rec.presentCount === 0 && rec.absentCount === 0;
+      const pCount = rec ? rec.presentCount : 0;
+      const aCount = rec ? rec.absentCount : 0;
+      const cCount = rec ? rec.cancelledCount : 0;
+      const pActive = pCount > 0;
+      const aActive = aCount > 0;
+      const cActive = cCount > 0;
       const countBadge =
-        rec && (rec.presentCount + rec.absentCount + rec.cancelledCount > 1 || rec.note)
+        rec && (pCount + aCount + cCount > 0 || rec.note)
           ? `<span class="record-chip">${esc(statusPillText(rec))}</span>`
           : '';
 
@@ -297,10 +303,10 @@ function renderTodayView(state) {
           <p class="subject-advice ${sum.status}">${esc(sum.message)}</p>
 
           <div class="mark-row">
-            <button type="button" class="mark-btn mark-present ${pActive ? 'active' : ''}" data-mark="present" data-subject-id="${esc(sub.id)}">Present</button>
-            <button type="button" class="mark-btn mark-absent ${aActive ? 'active' : ''}" data-mark="absent" data-subject-id="${esc(sub.id)}">Absent</button>
-            <button type="button" class="mark-btn mark-cancelled ${cActive ? 'active' : ''}" data-mark="cancelled" data-subject-id="${esc(sub.id)}">Off</button>
-            <button type="button" class="mark-more-btn" data-action="edit-record" data-subject-id="${esc(sub.id)}" title="Multiple classes or note" aria-label="More options for ${esc(sub.name)}">⋯</button>
+            <button type="button" class="mark-btn mark-present ${pActive ? 'active' : ''}" data-mark="present" data-subject-id="${esc(sub.id)}" title="Tap to add +1 Present (stack multiple)">Present${pCount > 0 ? ` · ${pCount}` : ''}</button>
+            <button type="button" class="mark-btn mark-absent ${aActive ? 'active' : ''}" data-mark="absent" data-subject-id="${esc(sub.id)}" title="Tap to add +1 Absent (stack multiple)">Absent${aCount > 0 ? ` · ${aCount}` : ''}</button>
+            <button type="button" class="mark-btn mark-cancelled ${cActive ? 'active' : ''}" data-mark="cancelled" data-subject-id="${esc(sub.id)}" title="Tap to add +1 Cancelled/Off">Off${cCount > 0 ? ` · ${cCount}` : ''}</button>
+            <button type="button" class="mark-more-btn" data-action="edit-record" data-subject-id="${esc(sub.id)}" title="Subtract, clear, or add note" aria-label="Edit counts for ${esc(sub.name)}">⋯</button>
           </div>
           ${rec?.note ? `<div class="record-note">Note: ${esc(rec.note)}</div>` : ''}
         </article>
@@ -528,12 +534,35 @@ function renderColorSwatches() {
   $('color-swatches').innerHTML = SUBJECT_COLORS.map(
     (hex) => `
       <button type="button"
-        class="color-swatch ${hex === ui.selectedColor ? 'active' : ''}"
+        class="color-swatch ${hex.toLowerCase() === (ui.selectedColor || '').toLowerCase() ? 'active' : ''}"
         style="background: ${hex}"
         data-color="${hex}"
         role="radio"
-        aria-checked="${hex === ui.selectedColor}"
+        aria-checked="${hex.toLowerCase() === (ui.selectedColor || '').toLowerCase()}"
         aria-label="Color ${hex}">
+      </button>
+    `
+  ).join('');
+  const picker = $('subject-custom-color');
+  if (picker && /^#[0-9a-f]{6}$/i.test(ui.selectedColor || '')) {
+    picker.value = ui.selectedColor;
+  }
+}
+
+function renderThemePicker() {
+  const el = $('theme-segmented');
+  if (!el) return;
+  el.innerHTML = APP_THEMES.map(
+    (t) => `
+      <button type="button"
+        class="theme-card ${t.id === ui.pendingTheme ? 'active' : ''}"
+        data-theme-val="${t.id}"
+        role="radio"
+        aria-checked="${t.id === ui.pendingTheme}">
+        <span class="theme-preview" style="background: ${t.bg};">
+          <i class="theme-dot" style="background: ${t.accent};"></i>
+        </span>
+        <span class="theme-label">${esc(t.label)}</span>
       </button>
     `
   ).join('');
@@ -585,10 +614,8 @@ function openProfileDialog() {
   storageBadge.className = `status-badge ${state.mode === 'demo' ? 'warning' : 'safe'}`;
 
   $('setting-default-target').value = state.user.defaultTarget || 75;
-  ui.pendingTheme = state.user.theme || 'system';
-  document.querySelectorAll('#theme-segmented button').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.themeVal === ui.pendingTheme);
-  });
+  ui.pendingTheme = getSavedTheme(state.user.theme || 'system');
+  renderThemePicker();
 
   openDialog('dialog-profile');
 }
@@ -596,12 +623,13 @@ function openProfileDialog() {
 async function cycleTheme() {
   const state = getState();
   if (!state.user) return;
-  const current = state.user.theme || 'system';
-  const next = current === 'dark' ? 'light' : current === 'light' ? 'system' : 'dark';
-  applyTheme(next);
+  const current = getSavedTheme(state.user.theme || 'system');
+  const idx = APP_THEMES.findIndex((t) => t.id === current);
+  const nextObj = APP_THEMES[(idx + 1) % APP_THEMES.length];
+  applyTheme(nextObj.id, true);
   try {
-    await saveSettings({ theme: next });
-    showToast(`Theme: ${next.charAt(0).toUpperCase() + next.slice(1)}`);
+    await saveSettings({ theme: nextObj.base });
+    showToast(`Theme: ${nextObj.label}`);
   } catch (err) {
     showToast(err.message, 'error');
   }
@@ -708,26 +736,22 @@ function wireEvents() {
     const type = markBtn.dataset.mark;
     const existing = getRecord(ui.selectedDate, subjectId);
 
-    // Toggle off if already marked identically with 1 class
-    const alreadySame =
-      existing &&
-      ((type === 'present' && existing.presentCount === 1 && existing.absentCount === 0 && existing.cancelledCount === 0) ||
-        (type === 'absent' && existing.absentCount === 1 && existing.presentCount === 0 && existing.cancelledCount === 0) ||
-        (type === 'cancelled' && existing.cancelledCount === 1 && existing.presentCount === 0 && existing.absentCount === 0));
+    // Stack +1 on every tap (up to 20 per type, matching Firestore rules)
+    const nextPresent = Math.min(20, (existing?.presentCount || 0) + (type === 'present' ? 1 : 0));
+    const nextAbsent = Math.min(20, (existing?.absentCount || 0) + (type === 'absent' ? 1 : 0));
+    const nextCancelled = Math.min(20, (existing?.cancelledCount || 0) + (type === 'cancelled' ? 1 : 0));
 
     try {
-      if (alreadySame && !existing.note) {
-        await deleteRecord(ui.selectedDate, subjectId);
-      } else {
-        await saveRecord({
-          date: ui.selectedDate,
-          subjectId,
-          presentCount: type === 'present' ? 1 : 0,
-          absentCount: type === 'absent' ? 1 : 0,
-          cancelledCount: type === 'cancelled' ? 1 : 0,
-          note: existing?.note || '',
-        });
-      }
+      await saveRecord({
+        date: ui.selectedDate,
+        subjectId,
+        presentCount: nextPresent,
+        absentCount: nextAbsent,
+        cancelledCount: nextCancelled,
+        note: existing?.note || '',
+      });
+      const label = type === 'present' ? `${nextPresent}P` : type === 'absent' ? `${nextAbsent}A` : `${nextCancelled}C`;
+      showToast(`Logged ${label} (tap ⋯ to edit/clear)`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -804,6 +828,11 @@ function wireEvents() {
     const swatch = e.target.closest('[data-color]');
     if (!swatch) return;
     ui.selectedColor = swatch.dataset.color;
+    renderColorSwatches();
+  });
+
+  $('subject-custom-color').addEventListener('input', (e) => {
+    ui.selectedColor = e.target.value;
     renderColorSwatches();
   });
 
@@ -887,17 +916,16 @@ function wireEvents() {
     const btn = e.target.closest('[data-theme-val]');
     if (!btn) return;
     ui.pendingTheme = btn.dataset.themeVal;
-    applyTheme(ui.pendingTheme);
-    document.querySelectorAll('#theme-segmented button').forEach((b) => {
-      b.classList.toggle('active', b === btn);
-    });
+    applyTheme(ui.pendingTheme, true);
+    renderThemePicker();
   });
 
   $('btn-save-settings').addEventListener('click', async () => {
     try {
+      applyTheme(ui.pendingTheme, true);
       await saveSettings({
         defaultTarget: Number($('setting-default-target').value) || 75,
-        theme: ui.pendingTheme,
+        theme: getBaseTheme(ui.pendingTheme),
       });
       closeDialog('dialog-profile');
       showToast('Settings saved', 'success');
