@@ -343,8 +343,12 @@
           </label>
         </div>
         <div class="field">
-          <span>Color</span>
+          <span>Subject Color Theme</span>
           <div id="color-swatches" class="color-swatches" role="radiogroup" aria-label="Subject color"></div>
+          <label class="custom-color-row">
+            <input id="subject-custom-color" type="color" value="#4f46e5" aria-label="Pick custom subject color" />
+            <span>Pick any custom color</span>
+          </label>
         </div>
       </div>
       <div class="modal-footer">
@@ -445,12 +449,8 @@
         </label>
 
         <div class="field">
-          <span>Appearance</span>
-          <div class="segmented" id="theme-segmented">
-            <button type="button" data-theme-val="system">System</button>
-            <button type="button" data-theme-val="light">Light</button>
-            <button type="button" data-theme-val="dark">Dark</button>
-          </div>
+          <span>App Theme</span>
+          <div class="theme-grid" id="theme-segmented" role="radiogroup" aria-label="App theme"></div>
         </div>
 
         <div class="settings-actions">
