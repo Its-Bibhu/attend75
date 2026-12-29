@@ -10,6 +10,14 @@
     ],
     "rewrites": [
       {
+        "source": "/attend75",
+        "destination": "/attend75/index.html"
+      },
+      {
+        "source": "/attend75/**",
+        "destination": "/attend75/index.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
