@@ -3,7 +3,7 @@
  * To add a new sub-app later, add one object to TOOLS below.
  */
 export const HUB_BRAND = {
-  name: 'StudyHub',
+  name: 'CollegeStudent',
   tagline: 'One calm workspace for your entire semester.',
   subtitle:
     'Built for students who want fast, distraction-free tools that work equally well on phones and laptops. Attend75 is live today — more modules roll out right here.',
