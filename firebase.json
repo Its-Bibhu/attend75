@@ -65,5 +65,17 @@
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Attend75",
+        "supportEmail": "bibhukusahu@gmail.com",
+        "authorizedRedirectUris": [
+          "https://attend75-bibhu-26-4717d.firebaseapp.com/__/auth/handler",
+          "https://attend75-app.web.app/__/auth/handler"
+        ]
+      }
+    }
   }
 }
