@@ -8,28 +8,33 @@ import {
   getDateParts,
   getMonthGrid,
   getWeekDates,
+  getWeekday,
   shiftDate,
   summarizeDate,
   summarizeOverall,
   summarizeSubject,
   todayISO,
-} from './calc.js';
+} from './calc.js?v=3';
 import {
   addSubject,
   bulkSetDateStatus,
   clearDateRecords,
+  deleteAllUserData,
   deleteRecord,
   deleteSubject,
   enterDemoMode,
   getState,
+  importBackupJSON,
   initStore,
+  restoreDateRecords,
   saveRecord,
   saveSettings,
+  saveTimetableDay,
   signInGoogle,
   signOut,
   subscribe,
   updateSubject,
-} from './store.js';
+} from './store.js?v=3';
 import {
   APP_THEMES,
   SUBJECT_COLORS,
@@ -42,7 +47,7 @@ import {
   getSavedTheme,
   showToast,
   updateProgressRing,
-} from './ui.js?v=2';
+} from './ui.js?v=3';
 
 // Local UI state
 const ui = {
@@ -52,7 +57,13 @@ const ui = {
   calMonth: new Date().getMonth(),
   selectedColor: SUBJECT_COLORS[0],
   pendingTheme: 'system',
+  showAllSubjects: false,
+  ttDay: new Date().getDay(),
+  ttDraftIds: new Set(),
 };
+
+const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 const $ = (id) => document.getElementById(id);
 
@@ -143,7 +154,6 @@ function renderShell(state) {
   if (!state.mode || !state.user) {
     authView.classList.remove('hidden');
     appShell.classList.add('hidden');
-    $('setup-notice').classList.toggle('hidden', state.configured);
     $('btn-google-signin').classList.toggle('hidden', !state.configured);
     return;
   }
@@ -152,11 +162,20 @@ function renderShell(state) {
   appShell.classList.remove('hidden');
 
   const isDemo = state.mode === 'demo';
-  const avatar = state.user.photoURL || '/icon.svg';
+  const avatar = state.user.photoURL || '/icon.svg?v=3';
   const name = state.user.displayName || 'Student';
   const email = state.user.email || (isDemo ? 'Local preview' : 'Manage account');
 
-  $('sidebar-mode-badge').textContent = isDemo ? 'Demo Mode (Local)' : 'Cloud Synced';
+  const badgeText = isDemo
+    ? 'Demo Mode (Local)'
+    : state.syncStatus === 'error'
+    ? 'Sync error'
+    : state.syncStatus === 'syncing'
+    ? 'Syncing…'
+    : 'Cloud Synced';
+  const sidebarBadge = $('sidebar-mode-badge');
+  sidebarBadge.textContent = badgeText;
+  sidebarBadge.classList.toggle('sync-error', !isDemo && state.syncStatus === 'error');
   $('mobile-mode-pill').classList.toggle('hidden', !isDemo);
   $('demo-banner').classList.toggle('hidden', !isDemo);
 
@@ -249,16 +268,50 @@ function renderTodayView(state) {
       (day.cancelled > 0 ? ` · ${day.cancelled} off` : '');
   }
 
-  const subjects = activeSubjects();
+  const allActive = activeSubjects();
+  const weekday = getWeekday(ui.selectedDate);
+  const scheduledIds = (state.timetable && Array.isArray(state.timetable[String(weekday)]))
+    ? state.timetable[String(weekday)]
+    : [];
+  const hasScheduleForDay = scheduledIds.length > 0;
+  const scheduledSet = new Set(scheduledIds);
+  const subjects =
+    hasScheduleForDay && !ui.showAllSubjects
+      ? allActive.filter((s) => scheduledSet.has(s.id))
+      : allActive;
+
+  // Timetable filter notice bar
+  const ttBar = $('timetable-bar');
+  if (allActive.length > 0 && hasScheduleForDay) {
+    ttBar.classList.remove('hidden');
+    $('timetable-bar-text').textContent = ui.showAllSubjects
+      ? `Showing all ${allActive.length} subjects`
+      : `${WEEKDAY_FULL[weekday]} timetable (${subjects.length} ${subjects.length === 1 ? 'class' : 'classes'})`;
+    $('btn-toggle-all-subjects').textContent = ui.showAllSubjects ? 'Scheduled only' : 'Show all';
+  } else {
+    ttBar.classList.add('hidden');
+  }
+
   $('quick-actions-row').classList.toggle('hidden', subjects.length === 0);
 
   const list = $('today-subjects-list');
-  if (subjects.length === 0) {
+  if (allActive.length === 0) {
     list.innerHTML = `
       <div class="empty-state">
         <h3>No subjects yet</h3>
         <p>Add your first subject to start marking daily attendance and tracking your ${target}% goal.</p>
         <button type="button" class="btn btn-primary" data-action="open-add-subject">+ Add Subject</button>
+      </div>
+    `;
+    return;
+  }
+
+  if (subjects.length === 0) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <h3>No classes scheduled</h3>
+        <p>None of your active subjects are on ${WEEKDAY_FULL[weekday]}'s timetable.</p>
+        <button type="button" class="btn btn-secondary" data-action="show-all-today">Show all subjects</button>
       </div>
     `;
     return;
@@ -278,6 +331,7 @@ function renderTodayView(state) {
         rec && (pCount + aCount + cCount > 0 || rec.note)
           ? `<span class="record-chip">${esc(statusPillText(rec))}</span>`
           : '';
+      const keyAnswer = sum.total === 0 ? 'No classes counted yet' : sum.shortAdvice;
 
       return `
         <article class="subject-card" style="--sub-color: ${esc(sub.color)}">
@@ -288,7 +342,7 @@ function renderTodayView(state) {
                 <h3 class="subject-name">${esc(sub.name)}</h3>
                 <div class="subject-meta">
                   ${sub.code ? `<span>${esc(sub.code)}</span> · ` : ''}
-                  <span>${sum.present}/${sum.total} classes</span>
+                  <span>${sum.present}/${sum.total}</span>
                   ${countBadge}
                 </div>
               </div>
@@ -296,11 +350,11 @@ function renderTodayView(state) {
             <div class="subject-pct ${sum.status}">${sum.pct === null ? '—' : formatPct(sum.pct, 0)}</div>
           </div>
 
+          <div class="subject-key-answer ${sum.status}">${esc(keyAnswer)}</div>
+
           <div class="mini-progress">
             <div class="mini-progress-bar ${sum.status}" style="width: ${sum.pct === null ? 0 : Math.min(100, sum.pct)}%"></div>
           </div>
-
-          <p class="subject-advice ${sum.status}">${esc(sum.message)}</p>
 
           <div class="mark-row">
             <button type="button" class="mark-btn mark-present ${pActive ? 'active' : ''}" data-mark="present" data-subject-id="${esc(sub.id)}" title="Tap to add +1 Present (stack multiple)">Present${pCount > 0 ? ` · ${pCount}` : ''}</button>
@@ -602,16 +656,77 @@ function openRecordDialog(subjectId, date = ui.selectedDate) {
   openDialog('dialog-record');
 }
 
+function renderTimetableDialog() {
+  const state = getState();
+  const tabs = $('timetable-day-tabs');
+  tabs.innerHTML = [1, 2, 3, 4, 5, 6, 0]
+    .map((d) => {
+      const count = (state.timetable?.[String(d)] || []).length;
+      return `
+        <button type="button"
+          class="tt-day-btn ${d === ui.ttDay ? 'active' : ''}"
+          data-tt-day="${d}"
+          role="tab"
+          aria-selected="${d === ui.ttDay}">
+          <span>${WEEKDAY_LABELS[d]}</span>
+          ${count > 0 ? `<small>${count}</small>` : ''}
+        </button>
+      `;
+    })
+    .join('');
+
+  const list = $('timetable-subject-list');
+  const subjects = activeSubjects();
+  if (subjects.length === 0) {
+    list.innerHTML = `<p class="muted">Add subjects first, then pick which days each class happens.</p>`;
+    return;
+  }
+
+  list.innerHTML = subjects
+    .map((sub) => {
+      const checked = ui.ttDraftIds.has(sub.id);
+      return `
+        <label class="tt-subject-item ${checked ? 'checked' : ''}">
+          <input type="checkbox" data-tt-sub="${esc(sub.id)}" ${checked ? 'checked' : ''} />
+          <span class="color-dot" style="background: ${esc(sub.color)}"></span>
+          <span class="tt-sub-name">${esc(sub.name)}</span>
+          ${sub.code ? `<span class="muted">${esc(sub.code)}</span>` : ''}
+        </label>
+      `;
+    })
+    .join('');
+}
+
+function openTimetableDialog(day = getWeekday(ui.selectedDate)) {
+  const state = getState();
+  ui.ttDay = day;
+  const saved = state.timetable?.[String(day)] || [];
+  ui.ttDraftIds = new Set(saved);
+  renderTimetableDialog();
+  openDialog('dialog-timetable');
+}
+
 function openProfileDialog() {
   const state = getState();
   if (!state.user) return;
 
-  $('profile-avatar').src = state.user.photoURL || '/icon.svg';
+  $('profile-avatar').src = state.user.photoURL || '/icon.svg?v=3';
   $('profile-name').textContent = state.user.displayName || 'Student';
   $('profile-email').textContent = state.user.email || '';
   const storageBadge = $('profile-storage-badge');
-  storageBadge.textContent = state.mode === 'demo' ? 'Local Demo' : 'Cloud Synced';
-  storageBadge.className = `status-badge ${state.mode === 'demo' ? 'warning' : 'safe'}`;
+  if (state.mode === 'demo') {
+    storageBadge.textContent = 'Local Demo';
+    storageBadge.className = 'status-badge warning';
+  } else if (state.syncStatus === 'error') {
+    storageBadge.textContent = 'Sync error';
+    storageBadge.className = 'status-badge risk';
+  } else if (state.syncStatus === 'syncing') {
+    storageBadge.textContent = 'Syncing…';
+    storageBadge.className = 'status-badge neutral';
+  } else {
+    storageBadge.textContent = 'Cloud Synced';
+    storageBadge.className = 'status-badge safe';
+  }
 
   $('setting-default-target').value = state.user.defaultTarget || 75;
   ui.pendingTheme = getSavedTheme(state.user.theme || 'system');
@@ -670,9 +785,16 @@ function wireEvents() {
   $('btn-open-profile-desktop').addEventListener('click', openProfileDialog);
   $('btn-open-profile-mobile').addEventListener('click', openProfileDialog);
 
-  // Add subject triggers
+  // Add subject & timetable triggers
   $('btn-add-subject-top').addEventListener('click', () => openSubjectDialog(null));
   $('btn-add-subject-page').addEventListener('click', () => openSubjectDialog(null));
+  $('btn-open-timetable-top').addEventListener('click', () => openTimetableDialog());
+  $('btn-open-timetable-page').addEventListener('click', () => openTimetableDialog());
+  $('btn-edit-timetable-inline').addEventListener('click', () => openTimetableDialog());
+  $('btn-toggle-all-subjects').addEventListener('click', () => {
+    ui.showAllSubjects = !ui.showAllSubjects;
+    renderTodayView(getState());
+  });
 
   // Date controls
   $('btn-prev-day').addEventListener('click', () => setSelectedDate(shiftDate(ui.selectedDate, -1)));
@@ -687,29 +809,62 @@ function wireEvents() {
     if (btn) setSelectedDate(btn.dataset.pickDate);
   });
 
-  // Quick mark all
+  // Quick mark all (with Undo!)
+  const getVisibleIdsForBulk = () => {
+    const state = getState();
+    const weekday = getWeekday(ui.selectedDate);
+    const scheduled = state.timetable?.[String(weekday)] || [];
+    if (scheduled.length > 0 && !ui.showAllSubjects) return scheduled;
+    return null;
+  };
+
   $('btn-mark-all-present').addEventListener('click', async () => {
+    const targetDate = ui.selectedDate;
     try {
-      await bulkSetDateStatus(ui.selectedDate, 'present');
-      showToast('Marked all subjects Present', 'success');
+      const prev = await bulkSetDateStatus(targetDate, 'present', getVisibleIdsForBulk());
+      showToast('Marked all Present', 'success', {
+        label: 'Undo',
+        onClick: async () => {
+          await restoreDateRecords(targetDate, prev);
+          showToast('Undone');
+        },
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }
   });
 
   $('btn-mark-all-absent').addEventListener('click', async () => {
+    const targetDate = ui.selectedDate;
     try {
-      await bulkSetDateStatus(ui.selectedDate, 'absent');
-      showToast('Marked all subjects Absent');
+      const prev = await bulkSetDateStatus(targetDate, 'absent', getVisibleIdsForBulk());
+      showToast('Marked all Absent', 'info', {
+        label: 'Undo',
+        onClick: async () => {
+          await restoreDateRecords(targetDate, prev);
+          showToast('Undone');
+        },
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }
   });
 
   $('btn-clear-day').addEventListener('click', async () => {
+    const targetDate = ui.selectedDate;
     try {
-      await clearDateRecords(ui.selectedDate);
-      showToast('Cleared attendance for this date');
+      const prev = await clearDateRecords(targetDate);
+      if (!prev.length) {
+        showToast('Nothing to clear on this date');
+        return;
+      }
+      showToast('Cleared attendance for this date', 'info', {
+        label: 'Undo',
+        onClick: async () => {
+          await restoreDateRecords(targetDate, prev);
+          showToast('Restored');
+        },
+      });
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -720,6 +875,13 @@ function wireEvents() {
     const addBtn = e.target.closest('[data-action="open-add-subject"]');
     if (addBtn) {
       openSubjectDialog(null);
+      return;
+    }
+
+    const showAllBtn = e.target.closest('[data-action="show-all-today"]');
+    if (showAllBtn) {
+      ui.showAllSubjects = true;
+      renderTodayView(getState());
       return;
     }
 
@@ -809,6 +971,71 @@ function wireEvents() {
   $('btn-export-json').addEventListener('click', () => {
     exportBackupJSON(getState());
     showToast('Downloaded JSON backup', 'success');
+  });
+
+  $('btn-import-json').addEventListener('click', () => {
+    $('input-import-json').value = '';
+    $('input-import-json').click();
+  });
+
+  $('input-import-json').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      if (!confirm(`Restore backup from "${file.name}"? Matching subjects and dates will be overwritten.`)) return;
+      const res = await importBackupJSON(parsed);
+      showToast(`Restored ${res.subjects} subjects & ${res.records} records`, 'success');
+      closeDialog('dialog-profile');
+    } catch (err) {
+      showToast(err.message || 'Could not import backup file', 'error');
+    }
+  });
+
+  $('btn-delete-all-data').addEventListener('click', async () => {
+    if (!confirm('Permanently delete ALL your subjects, timetable, and attendance records? This cannot be undone.')) return;
+    try {
+      closeDialog('dialog-profile');
+      await deleteAllUserData();
+      showToast('Your data has been deleted');
+    } catch (err) {
+      showToast(err.message || 'Could not delete data', 'error');
+    }
+  });
+
+  // Timetable dialog events
+  $('timetable-day-tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tt-day]');
+    if (!btn) return;
+    ui.ttDay = Number(btn.dataset.ttDay);
+    const saved = getState().timetable?.[String(ui.ttDay)] || [];
+    ui.ttDraftIds = new Set(saved);
+    renderTimetableDialog();
+  });
+
+  $('timetable-subject-list').addEventListener('change', (e) => {
+    const cb = e.target.closest('[data-tt-sub]');
+    if (!cb) return;
+    const id = cb.dataset.ttSub;
+    if (cb.checked) ui.ttDraftIds.add(id);
+    else ui.ttDraftIds.delete(id);
+    cb.closest('.tt-subject-item')?.classList.toggle('checked', cb.checked);
+  });
+
+  $('btn-tt-clear-day').addEventListener('click', () => {
+    ui.ttDraftIds.clear();
+    renderTimetableDialog();
+  });
+
+  $('btn-tt-save').addEventListener('click', async () => {
+    try {
+      await saveTimetableDay(ui.ttDay, [...ui.ttDraftIds]);
+      showToast(`Saved ${WEEKDAY_FULL[ui.ttDay]} timetable`, 'success');
+      closeDialog('dialog-timetable');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   });
 
   // Generic dialog close buttons
