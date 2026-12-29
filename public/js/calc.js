@@ -154,6 +154,14 @@ export function calcPercentage(present, absent) {
 }
 
 /**
+ * Returns the day of week (0 = Sun .. 6 = Sat) for an ISO date string.
+ */
+export function getWeekday(iso) {
+  const { y, m, d } = parseISO(iso);
+  return new Date(y, m - 1, d).getDay();
+}
+
+/**
  * Computes criteria compliance & exact bunk/attend advice.
  *
  * Formulas:
@@ -193,6 +201,7 @@ export function calcCriteriaAdvice(present, absent, targetPct = 75) {
         canMiss: 0,
         mustAttend: 0,
         status: 'warning',
+        shortAdvice: `Don't miss next class`,
         message: `Right on ${target}% — don't miss the next class.`,
       };
     }
@@ -202,7 +211,8 @@ export function calcCriteriaAdvice(present, absent, targetPct = 75) {
       canMiss,
       mustAttend: 0,
       status: 'safe',
-      message: `On track — you can miss ${canMiss} more ${canMiss === 1 ? 'class' : 'classes'}.`,
+      shortAdvice: `You can skip ${canMiss}`,
+      message: `You can skip ${canMiss} more ${canMiss === 1 ? 'class' : 'classes'} and stay ≥ ${target}%.`,
     };
   }
 
@@ -214,6 +224,7 @@ export function calcCriteriaAdvice(present, absent, targetPct = 75) {
       canMiss: 0,
       mustAttend: Infinity,
       status: 'risk',
+      shortAdvice: `Can't reach 100%`,
       message: "Can't reach 100% after missing a class.",
     };
   }
@@ -225,7 +236,8 @@ export function calcCriteriaAdvice(present, absent, targetPct = 75) {
     canMiss: 0,
     mustAttend,
     status: 'risk',
-    message: `Attend next ${mustAttend} ${mustAttend === 1 ? 'class' : 'classes'} to reach ${target}%.`,
+    shortAdvice: `Attend the next ${mustAttend}`,
+    message: `Attend the next ${mustAttend} ${mustAttend === 1 ? 'class' : 'classes'} to reach ${target}%.`,
   };
 }
 
