@@ -1,7 +1,12 @@
-const CACHE_NAME = 'attend75-v4';
+const CACHE_NAME = 'attend75-v5';
 const APP_SHELL = [
   '/',
   '/index.html',
+  '/css/hub.css',
+  '/js/hub-tools.js',
+  '/js/hub.js',
+  '/attend75',
+  '/attend75/index.html',
   '/css/styles.css',
   '/js/firebase-config.js',
   '/js/calc.js',
@@ -33,11 +38,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Skip caching Firebase/Google Auth/API requests
-  if (
-    url.origin !== self.location.origin ||
-    url.pathname.startsWith('/__/')
-  ) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/__/')) {
     return;
   }
 
@@ -50,6 +51,12 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match('/index.html')))
+      .catch(() =>
+        caches.match(req).then((cached) => {
+          if (cached) return cached;
+          if (url.pathname.startsWith('/attend75')) return caches.match('/attend75/index.html');
+          return caches.match('/index.html');
+        })
+      )
   );
 });
