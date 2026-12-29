@@ -1,19 +1,39 @@
 /**
- * UI helpers: safe escaping, toasts, progress ring SVG, colors, theme & exports.
+ * UI helpers: safe escaping, toasts, progress ring SVG, colors, themes & exports.
  */
 
 export const SUBJECT_COLORS = [
   '#4f46e5', // Indigo
+  '#6366f1', // Periwinkle
   '#0ea5e9', // Sky
-  '#10b981', // Emerald
-  '#f59e0b', // Amber
-  '#ef4444', // Red
-  '#ec4899', // Pink
-  '#8b5cf6', // Violet
+  '#06b6d4', // Cyan
   '#14b8a6', // Teal
+  '#10b981', // Emerald
+  '#22c55e', // Green
+  '#84cc16', // Lime
+  '#f59e0b', // Amber
   '#f97316', // Orange
+  '#ef4444', // Red
+  '#f43f5e', // Rose
+  '#ec4899', // Pink
+  '#d946ef', // Fuchsia
+  '#8b5cf6', // Violet
   '#64748b', // Slate
 ];
+
+export const APP_THEMES = [
+  { id: 'system', label: 'Auto', base: 'system', bg: 'linear-gradient(135deg,#f4f6fb 50%,#0b1020 50%)', accent: '#4f46e5' },
+  { id: 'light', label: 'Light', base: 'light', bg: '#f4f6fb', accent: '#4f46e5' },
+  { id: 'dark', label: 'Midnight', base: 'dark', bg: '#0b1020', accent: '#6366f1' },
+  { id: 'amoled', label: 'AMOLED', base: 'dark', bg: '#000000', accent: '#818cf8' },
+  { id: 'ocean', label: 'Ocean', base: 'dark', bg: '#061a26', accent: '#06b6d4' },
+  { id: 'forest', label: 'Forest', base: 'dark', bg: '#071c15', accent: '#10b981' },
+  { id: 'sunset', label: 'Sunset', base: 'light', bg: '#fff7ed', accent: '#ea580c' },
+  { id: 'sakura', label: 'Sakura', base: 'light', bg: '#fdf2f8', accent: '#db2777' },
+];
+
+const THEME_STORAGE_KEY = 'attend75_theme';
+const VALID_THEME_IDS = APP_THEMES.map((t) => t.id);
 
 const RING_RADIUS = 50;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -52,7 +72,7 @@ export function showToast(message, type = 'info') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.add('hidden');
-  }, 3000);
+  }, 2600);
 }
 
 /**
@@ -69,11 +89,39 @@ export function updateProgressRing(circleEl, pct, status = 'neutral') {
 }
 
 /**
- * Applies the selected theme ('system' | 'light' | 'dark') to <html>.
+ * Reads the saved visual theme ID from localStorage (falling back to provided fallback).
  */
-export function applyTheme(theme) {
-  const valid = ['system', 'light', 'dark'].includes(theme) ? theme : 'system';
+export function getSavedTheme(fallback = 'system') {
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored && VALID_THEME_IDS.includes(stored)) return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return VALID_THEME_IDS.includes(fallback) ? fallback : 'system';
+}
+
+/**
+ * Returns the Firestore-compatible base theme ('system' | 'light' | 'dark').
+ */
+export function getBaseTheme(themeId) {
+  const found = APP_THEMES.find((t) => t.id === themeId);
+  return found ? found.base : 'system';
+}
+
+/**
+ * Applies the selected visual theme to <html> and persists it locally.
+ */
+export function applyTheme(theme, persist = false) {
+  const valid = VALID_THEME_IDS.includes(theme) ? theme : 'system';
   document.documentElement.setAttribute('data-theme', valid);
+  if (persist) {
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, valid);
+    } catch {
+      // ignore storage errors
+    }
+  }
   return valid;
 }
 
