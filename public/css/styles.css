@@ -2935,4 +2935,44 @@ dialog.modal[open] {
   font-weight: 700;
 }
 
+/* ---------- 20. StudyHub Back Links ---------- */
+.hub-back-link {
+  text-decoration: none;
+  margin-bottom: 10px;
+}
+
+.auth-hub-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.auth-hub-back:hover {
+  color: var(--primary-text);
+}
+
+.hub-pill-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-decoration: none;
+  margin-right: 4px;
+}
+
+.hub-pill-link:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+
 
