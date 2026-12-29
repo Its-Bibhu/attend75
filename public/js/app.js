@@ -42,7 +42,7 @@ import {
   getSavedTheme,
   showToast,
   updateProgressRing,
-} from './ui.js';
+} from './ui.js?v=2';
 
 // Local UI state
 const ui = {
