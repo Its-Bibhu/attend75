@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "attend75-app",
+    "site": "collegestudent",
     "public": "public",
     "cleanUrls": true,
     "ignore": [
