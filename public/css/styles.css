@@ -2523,3 +2523,255 @@ dialog.modal[open] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- 17. Extended App Themes ---------- */
+[data-theme="amoled"] {
+  --bg: #000000;
+  --bg-elevated: #0a0a0a;
+  --surface: #0d0d10;
+  --surface-muted: #141418;
+  --surface-hover: #1c1c22;
+  --surface-active: #272730;
+  --text: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-inverse: #000000;
+  --border: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.26);
+  --primary: #818cf8;
+  --primary-hover: #a5b4fc;
+  --primary-soft: rgba(129, 140, 248, 0.18);
+  --primary-text: #c7d2fe;
+  --primary-border: rgba(129, 140, 248, 0.42);
+  --ring-track: rgba(255, 255, 255, 0.16);
+  --backdrop: rgba(0, 0, 0, 0.8);
+  --glass-bg: rgba(10, 10, 12, 0.88);
+  --safe: #4ade80;
+  --safe-bright: #22c55e;
+  --safe-bg: rgba(34, 197, 94, 0.15);
+  --safe-border: rgba(74, 222, 128, 0.34);
+  --warn: #fbbf24;
+  --warn-bright: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.15);
+  --warn-border: rgba(251, 191, 36, 0.34);
+  --risk: #f87171;
+  --risk-bright: #ef4444;
+  --risk-bg: rgba(239, 68, 68, 0.16);
+  --risk-border: rgba(248, 113, 113, 0.36);
+  color-scheme: dark;
+}
+
+[data-theme="ocean"] {
+  --bg: #061a26;
+  --bg-elevated: #092534;
+  --surface: #0b2d3f;
+  --surface-muted: #0f384e;
+  --surface-hover: #14445e;
+  --surface-active: #1a5473;
+  --text: #ecfeff;
+  --text-secondary: #bae6fd;
+  --text-muted: #7dd3fc;
+  --text-inverse: #061a26;
+  --border: rgba(125, 211, 252, 0.18);
+  --border-strong: rgba(125, 211, 252, 0.32);
+  --primary: #06b6d4;
+  --primary-hover: #22d3ee;
+  --primary-soft: rgba(6, 182, 212, 0.2);
+  --primary-text: #67e8f9;
+  --primary-border: rgba(34, 211, 238, 0.42);
+  --ring-track: rgba(125, 211, 252, 0.18);
+  --backdrop: rgba(3, 15, 24, 0.76);
+  --glass-bg: rgba(9, 37, 52, 0.86);
+  --safe: #34d399;
+  --safe-bright: #10b981;
+  --safe-bg: rgba(16, 185, 129, 0.18);
+  --safe-border: rgba(52, 211, 153, 0.36);
+  --warn: #fcd34d;
+  --warn-bright: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.18);
+  --warn-border: rgba(252, 211, 77, 0.36);
+  --risk: #fb7185;
+  --risk-bright: #f43f5e;
+  --risk-bg: rgba(244, 63, 94, 0.18);
+  --risk-border: rgba(251, 113, 133, 0.36);
+  color-scheme: dark;
+}
+
+[data-theme="forest"] {
+  --bg: #071c15;
+  --bg-elevated: #0b261d;
+  --surface: #0e2f24;
+  --surface-muted: #133b2d;
+  --surface-hover: #194838;
+  --surface-active: #205845;
+  --text: #ecfdf5;
+  --text-secondary: #a7f3d0;
+  --text-muted: #6ee7b7;
+  --text-inverse: #071c15;
+  --border: rgba(110, 231, 183, 0.18);
+  --border-strong: rgba(110, 231, 183, 0.32);
+  --primary: #10b981;
+  --primary-hover: #34d399;
+  --primary-soft: rgba(16, 185, 129, 0.2);
+  --primary-text: #6ee7b7;
+  --primary-border: rgba(52, 211, 153, 0.42);
+  --ring-track: rgba(110, 231, 183, 0.18);
+  --backdrop: rgba(3, 14, 10, 0.76);
+  --glass-bg: rgba(11, 38, 29, 0.86);
+  --safe: #4ade80;
+  --safe-bright: #22c55e;
+  --safe-bg: rgba(34, 197, 94, 0.18);
+  --safe-border: rgba(74, 222, 128, 0.36);
+  --warn: #fcd34d;
+  --warn-bright: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.18);
+  --warn-border: rgba(252, 211, 77, 0.36);
+  --risk: #fca5a5;
+  --risk-bright: #ef4444;
+  --risk-bg: rgba(239, 68, 68, 0.2);
+  --risk-border: rgba(252, 165, 165, 0.36);
+  color-scheme: dark;
+}
+
+[data-theme="sunset"] {
+  --bg: #fff7ed;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #ffedd5;
+  --surface-hover: #fed7aa;
+  --surface-active: #fdba74;
+  --text: #431407;
+  --text-secondary: #7c2d12;
+  --text-muted: #9a3412;
+  --text-inverse: #ffffff;
+  --border: #fed7aa;
+  --border-strong: #fdba74;
+  --primary: #ea580c;
+  --primary-hover: #c2410c;
+  --primary-soft: #ffedd5;
+  --primary-text: #c2410c;
+  --primary-border: #fdba74;
+  --ring-track: #fed7aa;
+  --glass-bg: rgba(255, 247, 237, 0.88);
+  color-scheme: light;
+}
+
+[data-theme="sakura"] {
+  --bg: #fdf2f8;
+  --bg-elevated: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #fce7f3;
+  --surface-hover: #fbcfe8;
+  --surface-active: #f9a8d4;
+  --text: #500724;
+  --text-secondary: #831843;
+  --text-muted: #9d174d;
+  --text-inverse: #ffffff;
+  --border: #fbcfe8;
+  --border-strong: #f9a8d4;
+  --primary: #db2777;
+  --primary-hover: #be185d;
+  --primary-soft: #fce7f3;
+  --primary-text: #be185d;
+  --primary-border: #f9a8d4;
+  --ring-track: #fbcfe8;
+  --glass-bg: rgba(253, 242, 248, 0.88);
+  color-scheme: light;
+}
+
+/* ---------- 18. Subject Card Color Tint & Theme Picker ---------- */
+.subject-card {
+  background: var(--surface);
+  background: color-mix(in srgb, var(--sub-color, var(--primary)) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--sub-color, var(--primary)) 26%, var(--border));
+}
+
+.subject-card .mini-progress {
+  background: color-mix(in srgb, var(--sub-color, var(--primary)) 16%, var(--surface-active));
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--t-fast), transform var(--t-fast), background-color var(--t-fast);
+}
+
+.theme-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+
+.theme-card.active {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.theme-preview {
+  position: relative;
+  width: 34px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  overflow: hidden;
+}
+
+.theme-dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.8);
+}
+
+.custom-color-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.custom-color-row input[type="color"] {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  cursor: pointer;
+}
+
+.custom-color-row input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.custom-color-row input[type="color"]::-webkit-color-swatch {
+  border: none;
+  border-radius: 4px;
+}
+
+/* Bump SW cache note: no CSS needed */
+
