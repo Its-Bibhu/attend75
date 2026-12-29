@@ -18,9 +18,12 @@ const state = {
   ready: false,
   configured: isFirebaseConfigured(),
   mode: null, // 'cloud' | 'demo' | null
+  syncStatus: 'local', // 'local' | 'syncing' | 'synced' | 'error'
+  syncError: '',
   user: null, // { uid, displayName, email, photoURL, defaultTarget, theme }
   subjects: [],
   records: [],
+  timetable: {}, // { '0': [...subjectIds], ..., '6': [...subjectIds] }
 };
 
 const listeners = new Set();
@@ -30,6 +33,7 @@ let fb = null;
 let unsubProfile = null;
 let unsubSubjects = null;
 let unsubRecords = null;
+let unsubTimetable = null;
 
 function notify() {
   const snapshot = getState();
@@ -42,14 +46,26 @@ function notify() {
   }
 }
 
+function setSyncState(status, error = '') {
+  state.syncStatus = status;
+  state.syncError = error;
+}
+
 export function getState() {
+  const ttCopy = {};
+  for (const [k, v] of Object.entries(state.timetable || {})) {
+    ttCopy[k] = Array.isArray(v) ? [...v] : [];
+  }
   return {
     ready: state.ready,
     configured: state.configured,
     mode: state.mode,
+    syncStatus: state.syncStatus,
+    syncError: state.syncError,
     user: state.user ? { ...state.user } : null,
     subjects: state.subjects.map((s) => ({ ...s })),
     records: state.records.map((r) => ({ ...r })),
+    timetable: ttCopy,
   };
 }
 
@@ -203,12 +219,35 @@ function saveDemoData(data) {
   }
 }
 
+function sanitizeTimetableIds(ids) {
+  if (!Array.isArray(ids)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const id of ids) {
+    const str = String(id || '').trim().slice(0, 128);
+    if (!str || seen.has(str)) continue;
+    seen.add(str);
+    out.push(str);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+function sanitizeDay(day) {
+  const n = Math.floor(Number(day));
+  if (!Number.isFinite(n) || n < 0 || n > 6) {
+    throw new Error('Day must be between 0 (Sun) and 6 (Sat).');
+  }
+  return n;
+}
+
 function persistCurrentDemo() {
   if (state.mode !== 'demo') return;
   saveDemoData({
     user: state.user,
     subjects: state.subjects,
     records: state.records,
+    timetable: state.timetable || {},
   });
 }
 
@@ -216,9 +255,11 @@ export function enterDemoMode() {
   clearCloudListeners();
   const data = loadDemoData();
   state.mode = 'demo';
+  setSyncState('local', '');
   state.user = data.user;
   state.subjects = data.subjects;
   state.records = data.records;
+  state.timetable = data.timetable && typeof data.timetable === 'object' ? data.timetable : {};
   state.ready = true;
   notify();
 }
@@ -249,6 +290,7 @@ function clearCloudListeners() {
   if (unsubProfile) { unsubProfile(); unsubProfile = null; }
   if (unsubSubjects) { unsubSubjects(); unsubSubjects = null; }
   if (unsubRecords) { unsubRecords(); unsubRecords = null; }
+  if (unsubTimetable) { unsubTimetable(); unsubTimetable = null; }
 }
 
 async function ensureUserProfile(authUser) {
@@ -277,11 +319,19 @@ function startCloudListeners(authUser) {
   clearCloudListeners();
   const { db, fsMod } = fb;
   const uid = authUser.uid;
+  setSyncState('syncing', '');
+
+  const onErr = (label) => (err) => {
+    console.error(`${label} snapshot error:`, err);
+    setSyncState('error', err?.message || 'Sync failed');
+    notify();
+  };
 
   const profileRef = fsMod.doc(db, 'users', uid);
   unsubProfile = fsMod.onSnapshot(
     profileRef,
     (snap) => {
+      setSyncState('synced', '');
       if (snap.exists()) {
         const d = snap.data();
         state.user = {
@@ -292,32 +342,50 @@ function startCloudListeners(authUser) {
           defaultTarget: clampTarget(d.defaultTarget ?? 75),
           theme: sanitizeTheme(d.theme),
         };
-        notify();
       }
+      notify();
     },
-    (err) => console.error('Profile snapshot error:', err)
+    onErr('Profile')
   );
 
   const subjectsRef = fsMod.collection(db, 'users', uid, 'subjects');
   unsubSubjects = fsMod.onSnapshot(
     subjectsRef,
     (snap) => {
+      setSyncState('synced', '');
       state.subjects = snap.docs
         .map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }))
         .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
       notify();
     },
-    (err) => console.error('Subjects snapshot error:', err)
+    onErr('Subjects')
   );
 
   const recordsRef = fsMod.collection(db, 'users', uid, 'records');
   unsubRecords = fsMod.onSnapshot(
     recordsRef,
     (snap) => {
+      setSyncState('synced', '');
       state.records = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
       notify();
     },
-    (err) => console.error('Records snapshot error:', err)
+    onErr('Records')
+  );
+
+  const ttRef = fsMod.collection(db, 'users', uid, 'timetable');
+  unsubTimetable = fsMod.onSnapshot(
+    ttRef,
+    (snap) => {
+      setSyncState('synced', '');
+      const next = {};
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data();
+        next[String(docSnap.id)] = sanitizeTimetableIds(d.subjectIds);
+      }
+      state.timetable = next;
+      notify();
+    },
+    onErr('Timetable')
   );
 }
 
@@ -358,9 +426,11 @@ export async function initStore() {
         } else if (state.mode !== 'demo') {
           clearCloudListeners();
           state.mode = null;
+          setSyncState('local', '');
           state.user = null;
           state.subjects = [];
           state.records = [];
+          state.timetable = {};
         }
 
         state.ready = true;
@@ -415,9 +485,11 @@ export async function signOut() {
     await fb.authMod.signOut(fb.auth);
   }
   state.mode = null;
+  setSyncState('local', '');
   state.user = null;
   state.subjects = [];
   state.records = [];
+  state.timetable = {};
   notify();
 }
 
@@ -632,10 +704,16 @@ export async function deleteRecord(date, subjectId) {
   await fsMod.deleteDoc(ref);
 }
 
-export async function bulkSetDateStatus(date, mode) {
+export async function bulkSetDateStatus(date, mode, subjectIds = null) {
   const cleanDate = sanitizeDateISO(date);
-  const active = state.subjects.filter((s) => !s.archived);
-  if (!active.length) return;
+  const idSet = Array.isArray(subjectIds) && subjectIds.length > 0 ? new Set(subjectIds) : null;
+  const active = state.subjects.filter((s) => !s.archived && (!idSet || idSet.has(s.id)));
+  if (!active.length) return [];
+
+  // Snapshot previous state for Undo
+  const previous = state.records
+    .filter((r) => r.date === cleanDate)
+    .map((r) => ({ ...r }));
 
   const isPresent = mode === 'present';
   const p = isPresent ? 1 : 0;
@@ -663,35 +741,74 @@ export async function bulkSetDateStatus(date, mode) {
     }
     persistCurrentDemo();
     notify();
-    return;
+    return previous;
   }
 
-  const { db, fsMod } = await loadFirebase();
-  const uid = state.user.uid;
-  const batch = fsMod.writeBatch(db);
-  for (const sub of active) {
-    const ref = fsMod.doc(db, 'users', uid, 'records', recordDocId(cleanDate, sub.id));
-    batch.set(ref, {
-      date: cleanDate,
-      subjectId: sub.id,
-      status,
-      presentCount: p,
-      absentCount: a,
-      cancelledCount: 0,
-      note: '',
-      updatedAt: fsMod.serverTimestamp(),
-    });
+  try {
+    const { db, fsMod } = await loadFirebase();
+    const uid = state.user.uid;
+    const batch = fsMod.writeBatch(db);
+    for (const sub of active) {
+      const ref = fsMod.doc(db, 'users', uid, 'records', recordDocId(cleanDate, sub.id));
+      batch.set(ref, {
+        date: cleanDate,
+        subjectId: sub.id,
+        status,
+        presentCount: p,
+        absentCount: a,
+        cancelledCount: 0,
+        note: '',
+        updatedAt: fsMod.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    setSyncState('synced', '');
+    return previous;
+  } catch (err) {
+    setSyncState('error', err?.message || 'Save failed');
+    notify();
+    throw err;
   }
-  await batch.commit();
 }
 
 export async function clearDateRecords(date) {
   const cleanDate = sanitizeDateISO(date);
-  const matching = state.records.filter((r) => r.date === cleanDate);
-  if (!matching.length) return;
+  const matching = state.records.filter((r) => r.date === cleanDate).map((r) => ({ ...r }));
+  if (!matching.length) return [];
 
   if (state.mode === 'demo') {
     state.records = state.records.filter((r) => r.date !== cleanDate);
+    persistCurrentDemo();
+    notify();
+    return matching;
+  }
+
+  try {
+    const { db, fsMod } = await loadFirebase();
+    const uid = state.user.uid;
+    const batch = fsMod.writeBatch(db);
+    for (const r of matching) {
+      batch.delete(fsMod.doc(db, 'users', uid, 'records', r.id));
+    }
+    await batch.commit();
+    setSyncState('synced', '');
+    return matching;
+  } catch (err) {
+    setSyncState('error', err?.message || 'Save failed');
+    notify();
+    throw err;
+  }
+}
+
+export async function restoreDateRecords(date, previousRecords) {
+  const cleanDate = sanitizeDateISO(date);
+  const prev = Array.isArray(previousRecords) ? previousRecords : [];
+
+  if (state.mode === 'demo') {
+    state.records = state.records.filter((r) => r.date !== cleanDate);
+    for (const r of prev) {
+      state.records.push({ ...r, id: recordDocId(cleanDate, r.subjectId), date: cleanDate });
+    }
     persistCurrentDemo();
     notify();
     return;
@@ -699,9 +816,207 @@ export async function clearDateRecords(date) {
 
   const { db, fsMod } = await loadFirebase();
   const uid = state.user.uid;
+  const current = state.records.filter((r) => r.date === cleanDate);
   const batch = fsMod.writeBatch(db);
-  for (const r of matching) {
+  for (const r of current) {
     batch.delete(fsMod.doc(db, 'users', uid, 'records', r.id));
   }
+  for (const r of prev) {
+    const id = recordDocId(cleanDate, r.subjectId);
+    const p = clampCount(r.presentCount);
+    const a = clampCount(r.absentCount);
+    const c = clampCount(r.cancelledCount);
+    const rawStatus = computeStatus(p, a, c);
+    batch.set(fsMod.doc(db, 'users', uid, 'records', id), {
+      date: cleanDate,
+      subjectId: String(r.subjectId || '').trim().slice(0, 128),
+      status: rawStatus === 'unmarked' ? 'cancelled' : rawStatus,
+      presentCount: p,
+      absentCount: a,
+      cancelledCount: c,
+      note: String(r.note || '').trim().slice(0, 300),
+      updatedAt: fsMod.serverTimestamp(),
+    });
+  }
   await batch.commit();
+  setSyncState('synced', '');
+}
+
+// ---------------------------------------------------------------------------
+// Weekly Timetable CRUD
+// ---------------------------------------------------------------------------
+
+export async function saveTimetableDay(day, subjectIds) {
+  const d = sanitizeDay(day);
+  const cleanIds = sanitizeTimetableIds(subjectIds);
+  const key = String(d);
+
+  if (state.mode === 'demo') {
+    state.timetable = { ...(state.timetable || {}), [key]: cleanIds };
+    persistCurrentDemo();
+    notify();
+    return;
+  }
+
+  try {
+    const { db, fsMod } = await loadFirebase();
+    const ref = fsMod.doc(db, 'users', state.user.uid, 'timetable', key);
+    if (cleanIds.length === 0) {
+      await fsMod.deleteDoc(ref);
+    } else {
+      await fsMod.setDoc(ref, {
+        day: d,
+        subjectIds: cleanIds,
+        updatedAt: fsMod.serverTimestamp(),
+      });
+    }
+    setSyncState('synced', '');
+  } catch (err) {
+    setSyncState('error', err?.message || 'Save failed');
+    notify();
+    throw err;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Backup Import & Account Data Deletion
+// ---------------------------------------------------------------------------
+
+export async function importBackupJSON(parsed) {
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.subjects) || !Array.isArray(parsed.records)) {
+    throw new Error('Invalid backup file. Expected an Attend75 JSON backup.');
+  }
+
+  const now = new Date().toISOString();
+  const cleanSubjects = parsed.subjects
+    .filter((s) => s && s.id && s.name)
+    .map((s) => ({
+      id: String(s.id).trim().slice(0, 128),
+      name: String(s.name).trim().slice(0, 100),
+      code: String(s.code || '').trim().slice(0, 20),
+      color: sanitizeHexColor(s.color),
+      target: clampTarget(s.target ?? 75),
+      archived: Boolean(s.archived),
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+  const cleanRecords = parsed.records
+    .filter((r) => r && /^\d{4}-\d{2}-\d{2}$/.test(String(r.date || '')) && r.subjectId)
+    .map((r) => {
+      const p = clampCount(r.presentCount);
+      const a = clampCount(r.absentCount);
+      const c = clampCount(r.cancelledCount);
+      const rawStatus = computeStatus(p, a, c);
+      return {
+        id: recordDocId(r.date, r.subjectId),
+        date: String(r.date),
+        subjectId: String(r.subjectId).trim().slice(0, 128),
+        status: rawStatus === 'unmarked' ? 'cancelled' : rawStatus,
+        presentCount: p,
+        absentCount: a,
+        cancelledCount: c,
+        note: String(r.note || '').trim().slice(0, 300),
+        updatedAt: now,
+      };
+    });
+
+  const cleanTimetable = {};
+  if (parsed.timetable && typeof parsed.timetable === 'object') {
+    for (let d = 0; d <= 6; d++) {
+      const ids = sanitizeTimetableIds(parsed.timetable[String(d)]);
+      if (ids.length) cleanTimetable[String(d)] = ids;
+    }
+  }
+
+  if (state.mode === 'demo') {
+    state.subjects = cleanSubjects.sort((a, b) => a.name.localeCompare(b.name));
+    state.records = cleanRecords;
+    state.timetable = cleanTimetable;
+    persistCurrentDemo();
+    notify();
+    return { subjects: cleanSubjects.length, records: cleanRecords.length };
+  }
+
+  const { db, fsMod } = await loadFirebase();
+  const uid = state.user.uid;
+  const ops = [];
+  for (const s of cleanSubjects) {
+    ops.push({
+      ref: fsMod.doc(db, 'users', uid, 'subjects', s.id),
+      data: {
+        name: s.name,
+        code: s.code,
+        color: s.color,
+        target: s.target,
+        archived: s.archived,
+        createdAt: fsMod.serverTimestamp(),
+        updatedAt: fsMod.serverTimestamp(),
+      },
+    });
+  }
+  for (const r of cleanRecords) {
+    ops.push({
+      ref: fsMod.doc(db, 'users', uid, 'records', r.id),
+      data: {
+        date: r.date,
+        subjectId: r.subjectId,
+        status: r.status,
+        presentCount: r.presentCount,
+        absentCount: r.absentCount,
+        cancelledCount: r.cancelledCount,
+        note: r.note,
+        updatedAt: fsMod.serverTimestamp(),
+      },
+    });
+  }
+  for (const [dayKey, ids] of Object.entries(cleanTimetable)) {
+    ops.push({
+      ref: fsMod.doc(db, 'users', uid, 'timetable', dayKey),
+      data: {
+        day: Number(dayKey),
+        subjectIds: ids,
+        updatedAt: fsMod.serverTimestamp(),
+      },
+    });
+  }
+
+  // Commit in chunks of 400 (Firestore batch limit is 500)
+  for (let i = 0; i < ops.length; i += 400) {
+    const batch = fsMod.writeBatch(db);
+    for (const op of ops.slice(i, i + 400)) {
+      batch.set(op.ref, op.data);
+    }
+    await batch.commit();
+  }
+  setSyncState('synced', '');
+  return { subjects: cleanSubjects.length, records: cleanRecords.length };
+}
+
+export async function deleteAllUserData() {
+  if (state.mode === 'demo') {
+    try { localStorage.removeItem(DEMO_STORAGE_KEY); } catch {}
+    state.subjects = [];
+    state.records = [];
+    state.timetable = {};
+    await signOut();
+    return;
+  }
+
+  const { db, fsMod } = await loadFirebase();
+  const uid = state.user.uid;
+  const refs = [];
+  for (const s of state.subjects) refs.push(fsMod.doc(db, 'users', uid, 'subjects', s.id));
+  for (const r of state.records) refs.push(fsMod.doc(db, 'users', uid, 'records', r.id));
+  for (const k of Object.keys(state.timetable || {})) refs.push(fsMod.doc(db, 'users', uid, 'timetable', k));
+  refs.push(fsMod.doc(db, 'users', uid));
+
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = fsMod.writeBatch(db);
+    for (const ref of refs.slice(i, i + 400)) {
+      batch.delete(ref);
+    }
+    await batch.commit();
+  }
+  await signOut();
 }
