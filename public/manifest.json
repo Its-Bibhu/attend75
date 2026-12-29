@@ -2,7 +2,7 @@
   "name": "Attend75 — Attendance Tracker",
   "short_name": "Attend75",
   "description": "Track your daily subject-wise attendance and stay safely above the 75% criteria.",
-  "start_url": "/",
+  "start_url": "/attend75",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
