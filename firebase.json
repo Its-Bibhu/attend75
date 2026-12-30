@@ -81,7 +81,8 @@
         "supportEmail": "bibhukusahu@gmail.com",
         "authorizedRedirectUris": [
           "https://attend75-bibhu-26-4717d.firebaseapp.com/__/auth/handler",
-          "https://attend75-app.web.app/__/auth/handler"
+          "https://attend75-app.web.app/__/auth/handler",
+          "https://collegestudent.web.app/__/auth/handler"
         ]
       }
     }
