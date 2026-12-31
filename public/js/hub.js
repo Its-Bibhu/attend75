@@ -2,6 +2,7 @@
  * StudyHub controller — renders the config-driven tool grid and roadmap modal.
  */
 import { HUB_BRAND, TOOLS } from './hub-tools.js?v=4';
+import { applySharedTheme, getSavedThemeId, openThemePickerDialog } from './themes.js?v=1';
 
 const esc = (v) =>
   String(v ?? '')
@@ -13,32 +14,12 @@ const esc = (v) =>
 
 const $ = (id) => document.getElementById(id);
 
-const THEME_KEY = 'attend75_theme';
-const LIGHT_THEMES = new Set(['light', 'sunset', 'sakura']);
-
 function initTheme() {
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved && LIGHT_THEMES.has(saved)) {
-      document.documentElement.setAttribute('data-theme', 'light');
-      return;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  // Hub defaults to high-contrast dark mode to match Attend75
-  document.documentElement.setAttribute('data-theme', 'dark');
+  applySharedTheme(getSavedThemeId('dark'), { persist: false });
 }
 
-function toggleHubTheme() {
-  const cur = document.documentElement.getAttribute('data-theme');
-  const next = cur === 'light' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  try {
-    localStorage.setItem(THEME_KEY, next);
-  } catch {
-    // ignore storage errors
-  }
+function openHubThemePicker() {
+  openThemePickerDialog();
 }
 
 function renderStats() {
@@ -102,7 +83,7 @@ function openRoadmapModal(toolId) {
 }
 
 function wireEvents() {
-  $('btn-hub-theme')?.addEventListener('click', toggleHubTheme);
+  $('btn-hub-theme')?.addEventListener('click', openHubThemePicker);
 
   $('hub-tool-grid').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-roadmap-id]');
