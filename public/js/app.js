@@ -37,6 +37,7 @@ import {
 } from './store.js?v=3';
 import {
   APP_THEMES,
+  openThemePickerDialog,
   SUBJECT_COLORS,
   applyTheme,
   esc,
@@ -735,19 +736,19 @@ function openProfileDialog() {
   openDialog('dialog-profile');
 }
 
-async function cycleTheme() {
-  const state = getState();
-  if (!state.user) return;
-  const current = getSavedTheme(state.user.theme || 'system');
-  const idx = APP_THEMES.findIndex((t) => t.id === current);
-  const nextObj = APP_THEMES[(idx + 1) % APP_THEMES.length];
-  applyTheme(nextObj.id, true);
-  try {
-    await saveSettings({ theme: nextObj.base });
-    showToast(`Theme: ${nextObj.label}`);
-  } catch (err) {
-    showToast(err.message, 'error');
-  }
+function openThemePicker() {
+  openThemePickerDialog(async (chosen) => {
+    const state = getState();
+    if (state.user) {
+      const base = chosen.id === 'system' ? 'system' : chosen.dark ? 'dark' : 'light';
+      try {
+        await saveSettings({ theme: base });
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+    showToast(`Theme: ${chosen.name}`);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -780,8 +781,8 @@ function wireEvents() {
   });
 
   // Header controls
-  $('btn-theme-toggle-desktop').addEventListener('click', cycleTheme);
-  $('btn-theme-toggle-mobile').addEventListener('click', cycleTheme);
+  $('btn-theme-toggle-desktop').addEventListener('click', openThemePicker);
+  $('btn-theme-toggle-mobile').addEventListener('click', openThemePicker);
   $('btn-open-profile-desktop').addEventListener('click', openProfileDialog);
   $('btn-open-profile-mobile').addEventListener('click', openProfileDialog);
 
