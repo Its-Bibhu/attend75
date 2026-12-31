@@ -21,18 +21,23 @@ export const SUBJECT_COLORS = [
   '#64748b', // Slate
 ];
 
-export const APP_THEMES = [
-  { id: 'system', label: 'Auto', base: 'system', bg: 'linear-gradient(135deg,#f4f6fb 50%,#0b1020 50%)', accent: '#4f46e5' },
-  { id: 'light', label: 'Light', base: 'light', bg: '#f4f6fb', accent: '#4f46e5' },
-  { id: 'dark', label: 'Midnight', base: 'dark', bg: '#0b1020', accent: '#6366f1' },
-  { id: 'amoled', label: 'AMOLED', base: 'dark', bg: '#000000', accent: '#818cf8' },
-  { id: 'ocean', label: 'Ocean', base: 'dark', bg: '#061a26', accent: '#06b6d4' },
-  { id: 'forest', label: 'Forest', base: 'dark', bg: '#071c15', accent: '#10b981' },
-  { id: 'sunset', label: 'Sunset', base: 'light', bg: '#fff7ed', accent: '#ea580c' },
-  { id: 'sakura', label: 'Sakura', base: 'light', bg: '#fdf2f8', accent: '#db2777' },
-];
+import {
+  APP_THEMES as SHARED_THEMES,
+  applySharedTheme,
+  getSavedThemeId,
+  openThemePickerDialog,
+} from './themes.js?v=1';
 
-const THEME_STORAGE_KEY = 'attend75_theme';
+export { openThemePickerDialog };
+
+export const APP_THEMES = SHARED_THEMES.map((t) => ({
+  id: t.id,
+  label: t.name,
+  base: t.id === 'system' ? 'system' : t.dark ? 'dark' : 'light',
+  bg: t.id === 'system' ? 'linear-gradient(135deg,#f4f6fb 50%,#0b1020 50%)' : t.preview[0],
+  accent: t.preview[2],
+}));
+
 const VALID_THEME_IDS = APP_THEMES.map((t) => t.id);
 
 const RING_RADIUS = 50;
@@ -134,14 +139,7 @@ export function getBaseTheme(themeId) {
  */
 export function applyTheme(theme, persist = false) {
   const valid = VALID_THEME_IDS.includes(theme) ? theme : 'system';
-  document.documentElement.setAttribute('data-theme', valid);
-  if (persist) {
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, valid);
-    } catch {
-      // ignore storage errors
-    }
-  }
+  applySharedTheme(valid, { persist });
   return valid;
 }
 
